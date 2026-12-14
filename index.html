@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNUSI 26 - Absensi</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+  :root{--bg:#0f172a;--card:#1e293b;--text:#f1f5f9;--muted:#94a3b8;--accent:#38bdf8;--line:#334155}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px}
+  .card{background:var(--card);border-radius:16px;padding:24px;width:100%;max-width:420px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+  .card.wide{max-width:760px}
+  h1{margin:0 0 4px;font-size:24px}
+  p.sub{margin:0 0 20px;color:var(--muted);font-size:14px}
+  label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
+  input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px}
+  button{width:100%;margin-top:20px;padding:13px;border:0;border-radius:10px;background:var(--accent);color:#04202e;font-weight:700;font-size:16px;cursor:pointer}
+  button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);margin-top:12px}
+  .err{color:#fca5a5;font-size:13px;margin-top:12px;min-height:16px}
+  .thanks{text-align:center;padding:24px 0}
+  .thanks .big{font-size:48px}
+  .hidden{display:none}
+  .tablewrap{overflow-x:auto;margin-top:12px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+  th{color:var(--muted);font-weight:600}
+  .badge{background:var(--bg);padding:4px 10px;border-radius:999px;font-size:13px;color:var(--accent)}
+  .demo{background:#422006;color:#fed7aa;font-size:12px;padding:8px 10px;border-radius:8px;margin-bottom:14px}
+</style>
+</head>
+<body>
+
+<div class="card" id="viewForm">
+  <div class="demo hidden" id="demoBanner">Mode demo: data disimpan di browser ini saja. Isi firebaseConfig agar terhubung ke Firebase.</div>
+  <h1>UNUSI 26</h1>
+  <p class="sub">Absensi kelas</p>
+
+  <label for="nim">NIM</label>
+  <input id="nim" inputmode="numeric" placeholder="Masukkan NIM" autocomplete="off">
+
+  <label for="nama">Nama</label>
+  <input id="nama" placeholder="Masukkan nama lengkap" autocomplete="off">
+
+  <div id="prodiWrap">
+    <label for="prodi">Prodi</label>
+    <select id="prodi">
+      <option value="">Pilih prodi</option>
+      <option value="Prodi SI">Prodi SI</option>
+      <option value="Prodi TL">Prodi TL</option>
+    </select>
+  </div>
+
+  <button id="btnMasuk">Masuk</button>
+  <div class="err" id="err"></div>
+</div>
+
+<div class="card hidden" id="viewThanks">
+  <div class="thanks">
+    <div class="big">✅</div>
+    <h1>Terima kasih</h1>
+    <p class="sub">Absensi kamu sudah tercatat.</p>
+  </div>
+</div>
+
+<div class="card wide hidden" id="viewAdmin">
+  <h1>Admin UNUSI 26</h1>
+  <p class="sub">Total masuk: <span class="badge" id="total">0</span></p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>No</th><th>NIM</th><th>Nama</th><th>Prodi</th><th>Waktu</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <button class="ghost" id="btnKeluar">Keluar</button>
+</div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDQ4sZYXOMcvu9eUk7_m3Pi_PCKx7RnxyI",
+  authDomain: "lomboku-3b28e.firebaseapp.com",
+  projectId: "lomboku-3b28e",
+  storageBucket: "lomboku-3b28e.firebasestorage.app",
+  messagingSenderId: "368377835773",
+  appId: "1:368377835773:web:455be86ac552f982d40e94"
+};
+
+const ADMIN_NIM = "2603060044";
+const ADMIN_NAMA = "L. Azwar Maisah Ranu NRJ";
+
+const useFirebase = !!firebaseConfig.apiKey;
+let db = null;
+if (useFirebase) {
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.firestore();
+} else {
+  document.getElementById("demoBanner").classList.remove("hidden");
+}
+
+async function simpanAbsen(data) {
+  if (useFirebase) {
+    await db.collection("absensi").add({
+      ...data,
+      waktu: firebase.firestore.FieldValue.serverTimestamp()
+    });
+  } else {
+    const list = JSON.parse(localStorage.getItem("absensi") || "[]");
+    list.push({ ...data, waktu: Date.now() });
+    localStorage.setItem("absensi", JSON.stringify(list));
+  }
+}
+
+let unsub = null;
+function pantauData(callback) {
+  if (useFirebase) {
+    unsub = db.collection("absensi").orderBy("waktu", "desc").onSnapshot(snap => {
+      callback(snap.docs.map(d => {
+        const x = d.data();
+        return { ...x, waktu: x.waktu ? x.waktu.toDate().getTime() : Date.now() };
+      }));
+    });
+  } else {
+    const list = JSON.parse(localStorage.getItem("absensi") || "[]").reverse();
+    callback(list);
+  }
+}
+
+const $ = id => document.getElementById(id);
+function tampil(id) {
+  ["viewForm", "viewThanks", "viewAdmin"].forEach(v => $(v).classList.add("hidden"));
+  $(id).classList.remove("hidden");
+}
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function norm(s) { return s.toLowerCase().replace(/[^a-z0-9]/g, ""); }
+
+function cekAdmin() {
+  const isAdmin = $("nim").value.trim() === ADMIN_NIM;
+  $("prodiWrap").classList.toggle("hidden", isAdmin);
+}
+$("nim").addEventListener("input", cekAdmin);
+
+$("btnMasuk").addEventListener("click", async () => {
+  const nim = $("nim").value.trim();
+  const nama = $("nama").value.trim().replace(/\s+/g, " ");
+  const prodi = $("prodi").value;
+  $("err").textContent = "";
+
+  if (!nim || !nama) { $("err").textContent = "NIM dan nama wajib diisi."; return; }
+
+  if (nim === ADMIN_NIM && norm(nama) === norm(ADMIN_NAMA)) {
+    tampil("viewAdmin");
+    pantauData(list => {
+      $("total").textContent = list.length;
+      $("rows").innerHTML = list.map((x, i) =>
+        `<tr><td>${i + 1}</td><td>${esc(x.nim)}</td><td>${esc(x.nama)}</td><td>${esc(x.prodi)}</td>` +
+        `<td>${new Date(x.waktu).toLocaleString("id-ID")}</td></tr>`
+      ).join("") || `<tr><td colspan="5">Belum ada data.</td></tr>`;
+    });
+    return;
+  }
+
+  if (nim === ADMIN_NIM) { $("err").textContent = "Nama admin tidak cocok."; return; }
+
+  if (!prodi) { $("err").textContent = "Pilih prodi dulu."; return; }
+  $("btnMasuk").disabled = true;
+  try {
+    await simpanAbsen({ nim, nama, prodi });
+    tampil("viewThanks");
+  } catch (e) {
+    $("err").textContent = "Gagal menyimpan. Coba lagi.";
+    console.error(e);
+  }
+  $("btnMasuk").disabled = false;
+});
+
+$("btnKeluar").addEventListener("click", () => {
+  if (unsub) { unsub(); unsub = null; }
+  $("nim").value = ""; $("nama").value = ""; $("prodi").value = "";
+  cekAdmin();
+  tampil("viewForm");
+});
+</script>
+</body>
+</html>
